@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in improving this template!
+Thanks for your interest in improving this plugin!
 
 ## Development Setup
 
@@ -13,8 +13,8 @@ Thanks for your interest in improving this template!
 - CMake 3.15+
 
 ```bash
-git clone https://github.com/EndstoneMC/cpp-example-plugin.git
-cd cpp-example-plugin
+git clone https://github.com/MisledWater79/EndstoneWorldGen.git
+cd EndstoneWorldGen
 cmake -B build
 cmake --build build
 ```
@@ -29,10 +29,9 @@ cmake --build build
 ## Code Style
 
 - Follow existing patterns in the codebase
-- Keep examples simple and well-commented (this is a teaching template)
 - Use the `.clang-format` configuration for consistent formatting
 
 ## Reporting Issues
 
-Use [GitHub Issues](https://github.com/EndstoneMC/cpp-example-plugin/issues) for bugs
+Use [GitHub Issues](https://github.com/MisledWater79/EndstoneWorldGen/issues) for bugs
 and feature requests.

@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a problem with the example plugin template
+description: Report a problem with the WorldGen plugin
 labels: ["bug"]
 body:
   - type: textarea
@@ -15,7 +15,7 @@ body:
       label: Steps to Reproduce
       description: How can we reproduce the issue?
       placeholder: |
-        1. Clone the template
+        1. Install the plugin
         2. Run `cmake -B build`
         3. ...
     validations:

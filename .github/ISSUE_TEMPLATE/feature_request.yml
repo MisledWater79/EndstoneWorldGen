@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest an improvement to the example plugin template
+description: Suggest an improvement to the WorldGen plugin
 labels: ["enhancement"]
 body:
   - type: textarea

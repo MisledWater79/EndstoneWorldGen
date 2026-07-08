@@ -15,7 +15,7 @@ on:
 
 jobs:
   release:
-    if: github.repository == 'EndstoneMC/cpp-example-plugin'
+    if: github.repository == 'MisledWater79/EndstoneWorldGen'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -62,7 +62,7 @@ jobs:
           echo "=== CMakeLists.txt version (current) ==="
           grep 'project(' CMakeLists.txt
           echo "=== CMakeLists.txt version (after update) ==="
-          echo "project(cpp_example VERSION $VERSION LANGUAGES CXX)"
+          echo "project(worldgen VERSION $VERSION LANGUAGES CXX)"
           echo ""
           echo "=== Release Body ==="
           cat /tmp/release_body.md
@@ -70,7 +70,7 @@ jobs:
       - name: Update version in CMakeLists.txt
         if: ${{ !inputs.dry_run }}
         run: |
-          sed -i "s/\(project(cpp_example VERSION \)[0-9]\+\.[0-9]\+\.[0-9]\+/\1$VERSION/" CMakeLists.txt
+          sed -i "s/\(project(worldgen VERSION \)[0-9]\+\.[0-9]\+\.[0-9]\+/\1$VERSION/" CMakeLists.txt
 
       - name: Update CHANGELOG.md
         if: ${{ !inputs.dry_run }}

@@ -7,7 +7,6 @@ are compiled to shared libraries (.dll on Windows, .so on Linux) placed in the s
 `plugins/` folder.
 
 Docs: https://endstone.dev/latest/
-Example plugin: see `include/` and `src/` in this repo.
 
 ## Project Setup
 
@@ -22,16 +21,16 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
 FetchContent_Declare(
-    endstone
-    GIT_REPOSITORY https://github.com/EndstoneMC/endstone.git
-    GIT_TAG v0.11
+        endstone
+        GIT_REPOSITORY https://github.com/EndstoneMC/endstone.git
+        GIT_TAG v0.11
 )
 FetchContent_MakeAvailable(endstone)
 
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 configure_file(include/version.h.in include/version.h)
 
-endstone_add_plugin(${PROJECT_NAME} src/plugin.cpp)
+endstone_add_plugin(${PROJECT_NAME} src/Entry.cpp)
 target_include_directories(${PROJECT_NAME} PRIVATE include ${CMAKE_CURRENT_BINARY_DIR}/include)
 ```
 
