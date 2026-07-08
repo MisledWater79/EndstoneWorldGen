@@ -7,4 +7,6 @@ public:
     void onEnable() override;
 
     void onDisable() override;
+
+    void onChunkLoad(endstone::ChunkLoadEvent &event);
 };

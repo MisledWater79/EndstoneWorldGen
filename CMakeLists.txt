@@ -5,6 +5,10 @@ project(world_gen VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(MSVC)
+    add_compile_options(/EHsc)
+endif()
+
 set(ENDSTONE_API_VERSION "0.11" CACHE STRING "Endstone API version")
 
 include(FetchContent)
@@ -25,6 +29,14 @@ FetchContent_MakeAvailable(nlohmann_json)
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 configure_file(include/version.h.in include/version.h)
 
-endstone_add_plugin(${PROJECT_NAME} src/Entry.cpp)
+endstone_add_plugin(${PROJECT_NAME} src/Entry.cpp src/WorldGen.cpp)
 target_include_directories(${PROJECT_NAME} PRIVATE include ${CMAKE_CURRENT_BINARY_DIR}/include)
 target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json)
+
+set(ENDSTONE_SERVER_DIR "C:/Users/misle/Documents/endstone" CACHE PATH "Endstone server root to deploy the plugin to")
+
+if(WIN32 AND EXISTS "${ENDSTONE_SERVER_DIR}/bedrock_server/plugins")
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${PROJECT_NAME}>" "${ENDSTONE_SERVER_DIR}/bedrock_server/plugins/"
+            COMMENT "Deploying $<TARGET_FILE_NAME:${PROJECT_NAME}> to ${ENDSTONE_SERVER_DIR}/bedrock_server/plugins")
+endif()
