@@ -26,12 +26,21 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
+FetchContent_Declare(
+        FastNoise2
+        GIT_REPOSITORY https://github.com/Auburn/FastNoise2.git
+        GIT_TAG v0.10.0-alpha
+)
+set(FASTNOISE2_NOISETOOL OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(FastNoise2)
+
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 configure_file(include/version.h.in include/version.h)
 
 endstone_add_plugin(${PROJECT_NAME} src/Entry.cpp src/WorldGen.cpp)
 target_include_directories(${PROJECT_NAME} PRIVATE include ${CMAKE_CURRENT_BINARY_DIR}/include)
 target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(${PROJECT_NAME} PRIVATE FastNoise2)
 
 set(ENDSTONE_SERVER_DIR "C:/Users/misle/Documents/endstone" CACHE PATH "Endstone server root to deploy the plugin to")
 
