@@ -2,7 +2,7 @@
 
 #include <endstone/endstone.hpp>
 
-#include "FastNoise/FastNoise.h"
+#include "registry/WorldGenData.hpp"
 
 class WorldGen : public endstone::Plugin {
 public:
@@ -15,5 +15,6 @@ public:
 private:
     void generateChunk(endstone::Dimension &dimension, int cx, int cz);
 
-    FastNoise::SmartNode<FastNoise::Generator> noise_;
+    std::unique_ptr<WorldGenData> worldGenData_ = nullptr;
+    const DensityFunction* root_df_ = nullptr;
 };

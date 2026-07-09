@@ -1,7 +1,6 @@
 #include "WorldGen.hpp"
 
-#include "FastNoise/FastNoise.h"
-#include <array>
+#include "fmt/color.h"
 
 void WorldGen::onEnable() {
     registerEvent(&WorldGen::onChunkLoad, *this);
@@ -10,10 +9,19 @@ void WorldGen::onEnable() {
         getLogger().info("Found Dimension: {}", dim->getName());
     }
 
-    auto fbm = FastNoise::New<FastNoise::FractalFBm>();
-    fbm->SetSource(FastNoise::New<FastNoise::OpenSimplex2>());
-    fbm->SetOctaveCount(4);
-    noise_ = fbm;
+    auto result = WorldGenData::load(getDataFolder(), getServer().getLevel()->getSeed());
+    for (const auto& err : result.errors) {
+        getLogger().error("[{} @ {}] {}", err.file.filename().string(), err.json_path, err.message);
+    }
+
+    if (result.data) {
+        worldGenData_ = std::make_unique<WorldGenData>(std::move(*result.data));
+
+        root_df_ = worldGenData_->density_functions.find(Identifier{"mw", "overworld/base"});
+        if (!root_df_) getLogger().error("Root density function mw:overworld/base not found");
+
+        getLogger().info("WorldGen data loaded");
+    }
 
     getLogger().info("WorldGen enabled!");
 }
@@ -35,26 +43,29 @@ void WorldGen::onChunkLoad(endstone::ChunkLoadEvent &event) {
     //      }
     // }
 
-    getLogger().info("Chunk ({},{}) Generating in Dim ({})", event.getChunk().getX(), event.getChunk().getZ(), event.getDimension().getName());
     generateChunk(event.getDimension(), cx, cz);
 }
 
 void WorldGen::generateChunk(endstone::Dimension &dimension, int cx, int cz) {
-    std::array<float, 16 * 16> heights;
-    noise_->GenUniformGrid2D(heights.data(), cx, cz, 16, 16, 0.005f,
-                             static_cast<int>(getServer().getLevel()->getSeed()));
+    if (!root_df_) return;
 
     for (int lz = 0; lz < 16; lz++) {
         for (int lx = 0; lx < 16; lx++) {
             int x = cx + lx, z = cz + lz;
-            int surface = 64 + static_cast<int>(heights[lx + lz * 16] * 24);  // base 64, ±24 hills
 
-            dimension.getBlockAt(x, -64, z)->setType("minecraft:bedrock", false);
-            for (int y = -63; y < surface - 3; y++)
+            for (int y = 0; y < 32; y++)
+                dimension.getBlockAt(x, y, z)->setType("minecraft:air", false);
+
+            int surface = static_cast<int>(root_df_->sample(x, 0, z));
+
+            dimension.getBlockAt(x, 0, z)->setType("minecraft:bedrock", false);
+            for (int y = 1; y < surface - 3; y++)
                 dimension.getBlockAt(x, y, z)->setType("minecraft:stone", false);
             for (int y = surface - 3; y < surface; y++)
                 dimension.getBlockAt(x, y, z)->setType("minecraft:dirt", false);
             dimension.getBlockAt(x, surface, z)->setType("minecraft:grass_block", false);
         }
     }
+
+    getLogger().info("Chunk ({},{}) Generating in Dim ({})", cx, cz, dimension);
 }

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 
 project(world_gen VERSION 0.1.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(MSVC)
@@ -34,13 +34,21 @@ FetchContent_Declare(
 set(FASTNOISE2_NOISETOOL OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(FastNoise2)
 
+FetchContent_Declare(
+        fmt
+        GIT_REPOSITORY https://github.com/fmtlib/fmt.git
+        GIT_TAG 11.2.0
+)
+FetchContent_MakeAvailable(fmt)
+
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 configure_file(include/version.h.in include/version.h)
 
-endstone_add_plugin(${PROJECT_NAME} src/Entry.cpp src/WorldGen.cpp)
+endstone_add_plugin(${PROJECT_NAME} src/Entry.cpp src/WorldGen.cpp src/registry/Identifier.cpp src/registry/WorldGenData.cpp src/registry/DensityFunction.cpp src/registry/NoiseParameters.cpp)
 target_include_directories(${PROJECT_NAME} PRIVATE include ${CMAKE_CURRENT_BINARY_DIR}/include)
 target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json)
 target_link_libraries(${PROJECT_NAME} PRIVATE FastNoise2)
+target_link_libraries(${PROJECT_NAME} PRIVATE fmt::fmt)
 
 set(ENDSTONE_SERVER_DIR "C:/Users/misle/Documents/endstone" CACHE PATH "Endstone server root to deploy the plugin to")
 
