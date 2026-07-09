@@ -10,10 +10,24 @@ namespace {
     public:
         explicit Constant(float v) : value_(v) {}
 
-        float sample(int, int, int) const override { return value_; }
+        float sample(int, int, int) const override {
+            return value_;
+        }
 
     private:
         float value_;
+    };
+
+    class Absolute : public DensityFunction {
+    public:
+        Absolute(DensityFunctionChild df) : df_(std::move(df)) {}
+
+        float sample(int x, int y, int z) const override {
+            return std::abs(df_.sample(x, y, z));
+        }
+
+    private:
+        DensityFunctionChild df_;
     };
 
     class BinaryOp : public DensityFunction {
@@ -42,6 +56,11 @@ namespace {
         DensityFunctionChild a_, b_;
     };
 
+    const std::unordered_map<std::string, BinaryOp::OP> binaryOps = {
+        {"add", BinaryOp::OP::ADD}, {"sub", BinaryOp::OP::SUB}, {"mul", BinaryOp::OP::MUL},
+        {"min", BinaryOp::OP::MIN}, {"max", BinaryOp::OP::MAX}
+    };
+
     class Noise : public DensityFunction {
     public:
         Noise(FastNoise::SmartNode<> generator, int seed, float xz_scale, float y_scale, float base_frequency) :
@@ -59,9 +78,17 @@ namespace {
         float xz_scale_, y_scale_, frequency_;
     };
 
-    const std::unordered_map<std::string, BinaryOp::OP> binaryOps = {
-        {"add", BinaryOp::OP::ADD}, {"sub", BinaryOp::OP::SUB}, {"mul", BinaryOp::OP::MUL},
-        {"min", BinaryOp::OP::MIN}, {"max", BinaryOp::OP::MAX},
+    class Clamp : public DensityFunction {
+    public:
+        Clamp(DensityFunctionChild df, float minimum, float maximum) : df_(std::move(df)), min_(minimum), max_(maximum) {}
+
+        float sample(int x, int y, int z) const override {
+            return std::clamp(df_.sample(x, y, z), min_, max_);
+        }
+
+    private:
+        DensityFunctionChild df_;
+        float min_, max_;
     };
 }
 
@@ -91,6 +118,9 @@ std::unique_ptr<DensityFunction> DensityFunction::build(const nlohmann::json &j,
 
     if (type == "constant")
         return std::make_unique<Constant>(ctx.require(j, "value").get<float>());
+
+    if (type == "abs")
+        return std::make_unique<Absolute>(DensityFunctionChild::resolve(ctx.require(j, "argument"), ctx));
 
     if (auto it = binaryOps.find(type); it != binaryOps.end())
         return std::make_unique<BinaryOp>(it->second,
@@ -130,6 +160,10 @@ std::unique_ptr<DensityFunction> DensityFunction::build(const nlohmann::json &j,
         int seed = static_cast<int>(ctx.data.seed ^ std::hash<Identifier>{}(*id));
         return std::make_unique<Noise>(std::move(generator), seed, ctx.get(j, "xz_scale", 1.0f), ctx.get(j, "y_scale", 0.0f), p.frequency);
     }
+
+    if (type == "clamp")
+        return std::make_unique<Clamp>(DensityFunctionChild::resolve(ctx.require(j, "input"), ctx), ctx.require(j, "min"), ctx.require(j, "max"));
+
 
     ctx.fail("Unknown density function type '{}'", type);
 }
