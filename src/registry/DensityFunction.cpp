@@ -30,6 +30,19 @@ namespace {
         DensityFunctionChild df_;
     };
 
+    class Clamp : public DensityFunction {
+    public:
+        Clamp(DensityFunctionChild df, float minimum, float maximum) : df_(std::move(df)), min_(minimum), max_(maximum) {}
+
+        float sample(int x, int y, int z) const override {
+            return std::clamp(df_.sample(x, y, z), min_, max_);
+        }
+
+    private:
+        DensityFunctionChild df_;
+        float min_, max_;
+    };
+
     class BinaryOp : public DensityFunction {
     public:
         enum class OP { ADD, SUB, MUL, MIN, MAX };
@@ -78,17 +91,30 @@ namespace {
         float xz_scale_, y_scale_, frequency_;
     };
 
-    class Clamp : public DensityFunction {
+    class Spline : public DensityFunction {
     public:
-        Clamp(DensityFunctionChild df, float minimum, float maximum) : df_(std::move(df)), min_(minimum), max_(maximum) {}
+        Spline(DensityFunctionChild df, std::vector<float> locations, std::vector<float> values) : df_(std::move(df)), locations_(std::move(locations)), values_(std::move(values)) {}
 
         float sample(int x, int y, int z) const override {
-            return std::clamp(df_.sample(x, y, z), min_, max_);
+            float coord = df_.sample(x, y, z);
+
+            auto it = std::lower_bound(locations_.begin(), locations_.end(), coord);
+            size_t locUpper = std::distance(locations_.begin(), it);
+            size_t locLower = locUpper - 1;
+
+            float l0 = locations_[locLower];
+            float l1 = locations_[locUpper];
+            float v0 = values_[locLower];
+            float v1 = values_[locUpper];
+
+            double t = (coord - l0) / (l1 - l0);
+            return v0 + t * (v1 - v0);
         }
 
     private:
         DensityFunctionChild df_;
-        float min_, max_;
+        std::vector<float> locations_;
+        std::vector<float> values_;
     };
 }
 
@@ -121,6 +147,9 @@ std::unique_ptr<DensityFunction> DensityFunction::build(const nlohmann::json &j,
 
     if (type == "abs")
         return std::make_unique<Absolute>(DensityFunctionChild::resolve(ctx.require(j, "argument"), ctx));
+
+    if (type == "clamp")
+        return std::make_unique<Clamp>(DensityFunctionChild::resolve(ctx.require(j, "input"), ctx), ctx.require(j, "min"), ctx.require(j, "max"));
 
     if (auto it = binaryOps.find(type); it != binaryOps.end())
         return std::make_unique<BinaryOp>(it->second,
@@ -161,9 +190,25 @@ std::unique_ptr<DensityFunction> DensityFunction::build(const nlohmann::json &j,
         return std::make_unique<Noise>(std::move(generator), seed, ctx.get(j, "xz_scale", 1.0f), ctx.get(j, "y_scale", 0.0f), p.frequency);
     }
 
-    if (type == "clamp")
-        return std::make_unique<Clamp>(DensityFunctionChild::resolve(ctx.require(j, "input"), ctx), ctx.require(j, "min"), ctx.require(j, "max"));
+    if (type == "spline") {
+        std::vector<nlohmann::json> points = ctx.require(j, "points").get<std::vector<nlohmann::json>>();
 
+        std::vector<float> locations;
+        std::vector<float> values;
+
+        for (auto point : points) {
+            float loc = ctx.require(point, "location").get<float>();
+            float val = ctx.require(point, "value").get<float>();
+
+            locations.push_back(loc);
+            values.push_back(val);
+        }
+
+        if (locations.size() != values.size()) ctx.fail("Spline points must have the same number of locations and values, got {} and {}", locations.size(), values.size());
+        if (locations.size() < 2) ctx.fail("Splines must have at least two points, got {}", locations.size());
+
+        return std::make_unique<Spline>(DensityFunctionChild::resolve(ctx.require(j, "coordinate"), ctx), std::move(locations), std::move(values));
+    }
 
     ctx.fail("Unknown density function type '{}'", type);
 }
