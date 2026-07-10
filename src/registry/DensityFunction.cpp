@@ -1,6 +1,7 @@
 #include "registry/DensityFunction.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "FastNoise/FastNoise.h"
 #include "registry/WorldGenData.hpp"
@@ -97,18 +98,15 @@ namespace {
 
         float sample(int x, int y, int z) const override {
             float coord = df_.sample(x, y, z);
+            if (coord <= locations_.front()) return values_.front();
+            if (coord >= locations_.back())  return values_.back();
 
             auto it = std::lower_bound(locations_.begin(), locations_.end(), coord);
-            size_t locUpper = std::distance(locations_.begin(), it);
-            size_t locLower = locUpper - 1;
+            size_t high = std::distance(locations_.begin(), it);
+            size_t low = high - 1;
 
-            float l0 = locations_[locLower];
-            float l1 = locations_[locUpper];
-            float v0 = values_[locLower];
-            float v1 = values_[locUpper];
-
-            double t = (coord - l0) / (l1 - l0);
-            return v0 + t * (v1 - v0);
+            double t = (coord - locations_[low]) / (locations_[high] - locations_[low]);
+            return values_[low] + t * (values_[high] - values_[low]);
         }
 
     private:
@@ -148,8 +146,14 @@ std::unique_ptr<DensityFunction> DensityFunction::build(const nlohmann::json &j,
     if (type == "abs")
         return std::make_unique<Absolute>(DensityFunctionChild::resolve(ctx.require(j, "argument"), ctx));
 
-    if (type == "clamp")
-        return std::make_unique<Clamp>(DensityFunctionChild::resolve(ctx.require(j, "input"), ctx), ctx.require(j, "min"), ctx.require(j, "max"));
+    if (type == "clamp") {
+        float min = ctx.require(j, "min").get<float>();
+        float max = ctx.require(j, "max").get<float>();
+
+        if (min > max) ctx.fail("Invalid clamp values, min: {} max: {}", min, max);
+
+        return std::make_unique<Clamp>(DensityFunctionChild::resolve(ctx.require(j, "input"), ctx), min, max);
+    }
 
     if (auto it = binaryOps.find(type); it != binaryOps.end())
         return std::make_unique<BinaryOp>(it->second,
@@ -196,7 +200,7 @@ std::unique_ptr<DensityFunction> DensityFunction::build(const nlohmann::json &j,
         std::vector<float> locations;
         std::vector<float> values;
 
-        for (auto point : points) {
+        for (const auto& point : points) {
             float loc = ctx.require(point, "location").get<float>();
             float val = ctx.require(point, "value").get<float>();
 
@@ -204,7 +208,11 @@ std::unique_ptr<DensityFunction> DensityFunction::build(const nlohmann::json &j,
             values.push_back(val);
         }
 
-        if (locations.size() != values.size()) ctx.fail("Spline points must have the same number of locations and values, got {} and {}", locations.size(), values.size());
+        for (size_t i = 1; i < locations.size(); i++)
+            if (locations[i] <= locations[i - 1])
+                ctx.fail("Spline point {} location ({}) must be greater than the previous ({})",
+                         i, locations[i], locations[i - 1]);
+
         if (locations.size() < 2) ctx.fail("Splines must have at least two points, got {}", locations.size());
 
         return std::make_unique<Spline>(DensityFunctionChild::resolve(ctx.require(j, "coordinate"), ctx), std::move(locations), std::move(values));

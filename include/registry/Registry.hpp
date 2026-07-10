@@ -87,6 +87,9 @@ void Registry<T>::buildAll(LoadContext &ctx) {
         } catch (const LoadException& ex) {
             ctx.errors.push_back(ex.error);
             ctx.build_stack.clear();
+        } catch (const nlohmann::json::exception& ex) {
+            ctx.errors.push_back({ex.what(), entry.source, ""});
+            ctx.build_stack.clear();
         }
     }
 }
