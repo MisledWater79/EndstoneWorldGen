@@ -1,9 +1,16 @@
 #include "WorldGen.hpp"
 
+#include <array>
+#include <cmath>
+
 #include "fmt/color.h"
+#include "network/ChunkPacketBuilder.hpp"
 
 void WorldGen::onEnable() {
     registerEvent(&WorldGen::onChunkLoad, *this);
+    registerEvent(&WorldGen::onPacketSend, *this);
+    registerEvent(&WorldGen::onPlayerQuit, *this);
+    getServer().getScheduler().runTaskTimer(*this, [this] { streamFakeChunks(); }, 1, 10);
 
     for (auto dim : getServer().getLevel()->getDimensions()) {
         getLogger().info("Found Dimension: {}", dim->getName());
@@ -31,6 +38,7 @@ void WorldGen::onDisable() {
 }
 
 void WorldGen::onChunkLoad(endstone::ChunkLoadEvent &event) {
+    if (send_fake_chunks_) return;  // terrain is sent client-side in onPacketSend instead
     if (event.getDimension().getName() != "mw:default") return;
 
     const endstone::Chunk& chunk = event.getChunk();
@@ -68,4 +76,93 @@ void WorldGen::generateChunk(endstone::Dimension &dimension, int cx, int cz) {
     }
 
     getLogger().info("Chunk ({},{}) Generating in Dim ({})", cx, cz, dimension);
+}
+
+void WorldGen::onPacketSend(endstone::PacketSendEvent &event) {
+    if (!send_fake_chunks_ || event.getPacketId() != mw::kLevelChunkPacketId) return;
+    if (root_df_ == nullptr) return;
+
+    endstone::Player *player = event.getPlayer();
+    if (player == nullptr || player->getDimension().getName() != "mw:default") return;
+
+    std::string_view payload = event.getPayload();
+    std::size_t pos = 0;
+    std::int32_t cx, cz, dim;
+    if (!mw::readZigZagVarInt(payload, pos, cx) || !mw::readZigZagVarInt(payload, pos, cz) ||
+        !mw::readZigZagVarInt(payload, pos, dim)) {
+        return;
+    }
+
+    // First intercepted chunk teaches us the dimension's network id for self-initiated sends
+    if (!fake_dim_id_) fake_dim_id_ = dim;
+    sent_chunks_[player->getName()].insert((static_cast<std::uint64_t>(static_cast<std::uint32_t>(cx)) << 32) |
+                                           static_cast<std::uint32_t>(cz));
+
+    std::array<int, 256> heights;
+    for (int lz = 0; lz < 16; lz++) {
+        for (int lx = 0; lx < 16; lx++) {
+            heights[lx + lz * 16] = static_cast<int>(root_df_->sample(cx * 16 + lx, 0, cz * 16 + lz));
+        }
+    }
+
+    getLogger().info("Replaced chunk ({},{})", cx, cz);
+
+    event.setPayload(mw::buildLevelChunkPayload(payload.substr(0, pos), heights, -64, 384));
+}
+
+namespace {
+constexpr int kFakeChunkRadius = 32;       // chunks streamed around each player
+constexpr int kFakeChunksPerUpdate = 24;  // send budget per timer run, keeps ticks smooth
+}  // namespace
+
+void WorldGen::streamFakeChunks() {
+    if (!send_fake_chunks_ || !fake_dim_id_ || root_df_ == nullptr) return;
+
+    for (endstone::Player *player : getServer().getOnlinePlayers()) {
+        if (player->getDimension().getName() != "mw:default") continue;
+
+        const endstone::Location loc = player->getLocation();
+        const int pcx = static_cast<int>(std::floor(loc.getX())) >> 4;
+        const int pcz = static_cast<int>(std::floor(loc.getZ())) >> 4;
+
+        auto &sent = sent_chunks_[player->getName()];
+        int budget = kFakeChunksPerUpdate;
+
+        auto sendChunk = [&](int cx, int cz) {
+            if (budget <= 0) return;
+            const std::uint64_t key = (static_cast<std::uint64_t>(static_cast<std::uint32_t>(cx)) << 32) |
+                                      static_cast<std::uint32_t>(cz);
+            if (!sent.insert(key).second) return;
+
+            std::array<int, 256> heights;
+            for (int lz = 0; lz < 16; lz++) {
+                for (int lx = 0; lx < 16; lx++) {
+                    heights[lx + lz * 16] = static_cast<int>(root_df_->sample(cx * 16 + lx, 0, cz * 16 + lz));
+                }
+            }
+            player->sendPacket(mw::kLevelChunkPacketId,
+                               mw::buildLevelChunkPayload(cx, cz, *fake_dim_id_, heights, -64, 384));
+            budget--;
+        };
+
+        // Nearest rings first so terrain fills in around the player
+        for (int r = 0; r <= kFakeChunkRadius && budget > 0; r++) {
+            if (r == 0) {
+                sendChunk(pcx, pcz);
+                continue;
+            }
+            for (int d = -r; d <= r; d++) {
+                sendChunk(pcx + d, pcz - r);
+                sendChunk(pcx + d, pcz + r);
+            }
+            for (int d = -r + 1; d <= r - 1; d++) {
+                sendChunk(pcx - r, pcz + d);
+                sendChunk(pcx + r, pcz + d);
+            }
+        }
+    }
+}
+
+void WorldGen::onPlayerQuit(endstone::PlayerQuitEvent &event) {
+    sent_chunks_.erase(event.getPlayer().getName());
 }

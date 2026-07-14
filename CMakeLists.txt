@@ -44,7 +44,7 @@ FetchContent_MakeAvailable(fmt)
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 configure_file(include/version.h.in include/version.h)
 
-endstone_add_plugin(${PROJECT_NAME} src/Entry.cpp src/WorldGen.cpp src/registry/Identifier.cpp src/registry/WorldGenData.cpp src/registry/DensityFunction.cpp src/registry/NoiseParameters.cpp)
+endstone_add_plugin(${PROJECT_NAME} src/Entry.cpp src/WorldGen.cpp src/registry/Identifier.cpp src/registry/WorldGenData.cpp src/registry/DensityFunction.cpp src/registry/NoiseParameters.cpp src/network/ChunkPacketBuilder.cpp)
 target_include_directories(${PROJECT_NAME} PRIVATE include ${CMAKE_CURRENT_BINARY_DIR}/include)
 target_link_libraries(${PROJECT_NAME} PRIVATE nlohmann_json::nlohmann_json)
 target_link_libraries(${PROJECT_NAME} PRIVATE FastNoise2)
