@@ -53,7 +53,7 @@ const T &Registry<T>::getOrBuild(const Identifier &id, LoadContext &ctx) {
     auto it = entries_.find(id);
 
     if (it == entries_.end()) {
-        ctx.fail("Unkown id '{}'", id.str());
+        ctx.fail("Unknown id '{}'", id.str());
     }
 
     Entry& e = it->second;
