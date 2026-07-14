@@ -94,25 +94,25 @@ namespace {
 
     class Spline : public DensityFunction {
     public:
-        Spline(DensityFunctionChild df, std::vector<float> locations, std::vector<float> values) : df_(std::move(df)), locations_(std::move(locations)), values_(std::move(values)) {}
+        Spline(DensityFunctionChild df, std::vector<float> locations, std::vector<DensityFunctionChild> values) : df_(std::move(df)), locations_(std::move(locations)), values_(std::move(values)) {}
 
         float sample(int x, int y, int z) const override {
             float coord = df_.sample(x, y, z);
-            if (coord <= locations_.front()) return values_.front();
-            if (coord >= locations_.back())  return values_.back();
+            if (coord <= locations_.front()) return values_.front().sample(x, y, z);
+            if (coord >= locations_.back())  return values_.back().sample(x, y, z);
 
             auto it = std::lower_bound(locations_.begin(), locations_.end(), coord);
             size_t high = std::distance(locations_.begin(), it);
             size_t low = high - 1;
 
             double t = (coord - locations_[low]) / (locations_[high] - locations_[low]);
-            return values_[low] + t * (values_[high] - values_[low]);
+            return values_[low].sample(x, y, z) + t * (values_[high].sample(x, y, z) - values_[low].sample(x, y, z));
         }
 
     private:
         DensityFunctionChild df_;
         std::vector<float> locations_;
-        std::vector<float> values_;
+        std::vector<DensityFunctionChild> values_;
     };
 }
 
@@ -198,14 +198,13 @@ std::unique_ptr<DensityFunction> DensityFunction::build(const nlohmann::json &j,
         std::vector<nlohmann::json> points = ctx.require(j, "points").get<std::vector<nlohmann::json>>();
 
         std::vector<float> locations;
-        std::vector<float> values;
+        std::vector<DensityFunctionChild> values;
 
         for (const auto& point : points) {
             float loc = ctx.require(point, "location").get<float>();
-            float val = ctx.require(point, "value").get<float>();
 
             locations.push_back(loc);
-            values.push_back(val);
+            values.push_back(DensityFunctionChild::resolve(ctx.require(point, "value"), ctx));
         }
 
         for (size_t i = 1; i < locations.size(); i++)
